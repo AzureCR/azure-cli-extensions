@@ -45,6 +45,8 @@ CSSC_WORKFLOW_POLICY_REPOSITORY = "csscpolicies"
 CONTINUOUSPATCH_OCI_ARTIFACT_CONFIG = "patchpolicy"
 CONTINUOUSPATCH_OCI_ARTIFACT_CONFIG_TAG_V1 = "v1"
 CONTINUOUSPATCH_OCI_ARTIFACT_CONFIG_TAG_DRYRUN = "dryrun"
+# Registry copy of the Trivy vulnerability database, refreshed by the trigger task
+CONTINUOUSPATCH_TRIVY_DB_REPOSITORY = "trivy-db"
 CONTINUOUSPATCH_DEPLOYMENT_NAME = "continuouspatchingdeployment"
 CONTINUOUSPATCH_DEPLOYMENT_TEMPLATE = "CSSC-AutoImagePatching-encodedtasks.json"
 # listing all individual tasks that are required for Continuous Patching to work

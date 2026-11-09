@@ -23,6 +23,42 @@ steps:
       - ACR_EXPERIMENTAL_CSSC=true
   - cmd: bash -c 'sed -n "/^Listing/,/^Matches/ {/^Listing/b;/^Matches/b;/^Repo/b;p}" filterReposWithPatchTags.txt' > filteredReposAndTags.txt
   - cmd: bash -c 'sed -n "/^Configured Tag Convention:/p" filterReposWithPatchTags.txt' > tagConvention.txt
+  - id: refresh-trivy-db
+    timeout: 900
+    cmd: |
+        cssc -c '
+        upstreamDb="ghcr.io/aquasecurity/trivy-db:2"
+        fallbackDb="public.ecr.aws/aquasecurity/trivy-db:2"
+        mirrorRepo="{{.Run.Registry}}/csscpolicies/trivy-db"
+        upstreamDigest=$(oras manifest fetch --descriptor "$upstreamDb" 2>/dev/null | jq -r ".digest // empty")
+        mirrorDigest=$(oras manifest fetch --descriptor "$mirrorRepo:2" 2>/dev/null | jq -r ".digest // empty")
+        mirrorCreated=$(oras manifest fetch "$mirrorRepo:2" 2>/dev/null | jq -r ".annotations[\"org.opencontainers.image.created\"] // empty")
+        echo "Trivy DB upstream digest: ${upstreamDigest:-unavailable}, registry copy digest: ${mirrorDigest:-missing}"
+        copySource=""
+        if [ -n "$upstreamDigest" ]; then
+          if [ "$upstreamDigest" = "$mirrorDigest" ]; then
+            echo "Trivy DB registry copy is current, skipping copy."
+          else
+            copySource="$upstreamDb"
+          fi
+        elif [ -z "$mirrorDigest" ]; then
+          copySource="$fallbackDb"
+        else
+          echo "WARNING: could not resolve $upstreamDb, keeping the existing registry copy built ${mirrorCreated:-at an unknown time}. Scans use it while it is less than 48 hours old."
+        fi
+        if [ -n "$copySource" ]; then
+          if oras copy "$copySource" "$mirrorRepo:2"; then
+            echo "Trivy DB copied from $copySource to $mirrorRepo:2"
+            newDigest=$(oras manifest fetch --descriptor "$mirrorRepo:2" 2>/dev/null | jq -r ".digest // empty")
+            if [ -n "$mirrorDigest" ] && [ -n "$newDigest" ] && [ "$mirrorDigest" != "$newDigest" ]; then
+              oras manifest delete --force "$mirrorRepo@$mirrorDigest" >/dev/null 2>&1 && echo "Deleted previous Trivy DB copy $mirrorDigest" || echo "WARNING: could not delete previous Trivy DB copy $mirrorDigest"
+            fi
+          else
+            echo "WARNING: Trivy DB copy failed. Scans will use the existing registry copy (built ${mirrorCreated:-at an unknown time}) while it is less than 48 hours old, otherwise the public sources."
+          fi
+        fi
+        exit 0'
+    entryPoint: /bin/bash
   - cmd: az login --identity --allow-no-subscriptions --output none
   - id: scan-and-schedule-patch
     timeout: 3300
