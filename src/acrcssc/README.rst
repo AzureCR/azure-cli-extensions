@@ -102,3 +102,21 @@ The `tag-convention` property in the configuration file determines how the tags 
 
 - **incremental**: This is the default behavior. It increases the patch version of the tag. For example, if the original tag is `1.0`, the patched tags will be `1.0-1`, `1.0-2`, etc.
 - **floating**: This reuses the tag postfix `patched` for patching. For example, if the original tag is `1.0`, the patched tag will be `1.0-patched`.
+
+Scaling
+=======
+A workflow run can include up to **1,000 images** (the number of matches reported by ``--dryrun``). How quickly a run finishes depends mostly on the images:
+
+- **Scheduling.** The trigger task schedules scan tasks in parallel, about 2 per second. Images are scheduled in the order of the configuration file, so list the images that take longest to patch (Azure Linux, CBL-Mariner, Red Hat UBI) first.
+- **Patch time depends on the package manager.** Images based on Debian, Ubuntu or Alpine typically patch in 1–3 minutes. Images based on Azure Linux, CBL-Mariner or Red Hat UBI typically take 9–16 minutes.
+- **Shared capacity.** Tasks run on shared capacity in the region. In large runs, tasks can wait in a queue for a few minutes, especially at busy times. Where possible, run the largest workflows off-peak and avoid starting them exactly on the hour.
+- **Trivy database.** The trigger task keeps a copy of the Trivy vulnerability database in the registry (``csscpolicies/trivy-db:2``) and refreshes it when the upstream copy changes. Scan and patch tasks read it from the registry and fall back to ``ghcr.io`` and ``public.ecr.aws``.
+
+In testing with 1,000 images from a mix of public base images (Debian, Ubuntu, Alpine, Azure Linux and Red Hat UBI), every scan and patch task was queued within about 15 minutes. 99% of images were scanned and patched within 27–43 minutes, and the whole run finished within about 50 minutes, depending on how busy the region was.
+
+For larger fleets:
+
+- **Use the floating tag convention** (``"tag-convention": "floating"``) so deployments can follow ``<tag>-patched`` without changing image references.
+- **Split images across workflow runs** if you need more than 1,000 images or want to prioritize some images: run ``az acr supply-chain workflow update --config <next-config> --run-immediately`` after the previous trigger run has finished (check with ``az acr task list-runs --name cssc-trigger-workflow``). Each registry has one workflow, so runs for different configurations happen one after another.
+- **Roll out patched images** by subscribing to the registry's push events for ``*-patched`` tags (for example with Event Grid) instead of polling.
+- Use ``az acr supply-chain workflow list`` to see the scan and patch status for every image in the last schedule period.

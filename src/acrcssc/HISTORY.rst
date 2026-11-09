@@ -3,6 +3,15 @@
 Release History
 ===============
 
+1.0.0b9
+++++++++
+* Raise the maximum number of images per Continuous Patching run from 100 to 1,000. The CLI and the task templates now share a single limit.
+* Schedule scan tasks in parallel (10 at a time, with retries) instead of in batches of 10 with a 30-second pause, so runs of up to 1,000 images finish scheduling within the step timeout. The trigger task now reports how many scans were scheduled.
+* Keep a copy of the Trivy vulnerability database in the registry (`csscpolicies/trivy-db:2`), refreshed by the trigger task when the upstream copy changes. Scan and patch tasks read it from the registry and fall back to `ghcr.io` and `public.ecr.aws` when the copy is missing or more than 48 hours old. `workflow delete` removes the copy.
+* `workflow list`, `workflow delete` and `workflow cancel-run` now read every matching task run instead of stopping at 1,000, and `workflow list` downloads task logs with more workers.
+* Fix `workflow create` and `workflow update --config` failing with "Cannot respond to request for authentication" after `az acr login`: the configuration push now uses only the extension's registry token, not the credentials in `~/.docker/config.json`.
+* Add scaling guidance to the README.
+
 1.0.0b8
 ++++++++
 * Restore task operations compatibility with current Azure CLI versions.
