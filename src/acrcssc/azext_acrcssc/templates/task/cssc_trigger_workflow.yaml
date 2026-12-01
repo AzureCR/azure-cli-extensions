@@ -24,7 +24,9 @@ steps:
   - cmd: bash -c 'sed -n "/^Listing/,/^Matches/ {/^Listing/b;/^Matches/b;/^Repo/b;p}" filterReposWithPatchTags.txt' > filteredReposAndTags.txt
   - cmd: bash -c 'sed -n "/^Configured Tag Convention:/p" filterReposWithPatchTags.txt' > tagConvention.txt
   - id: refresh-trivy-db
-    timeout: 900
+    timeout: 300
+    # Optional: a failed or timed-out refresh must not stop scan scheduling; scans fall back to public sources.
+    ignoreErrors: true
     cmd: |
         cssc -c '
         upstreamDb="ghcr.io/aquasecurity/trivy-db:2"
