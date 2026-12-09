@@ -6,6 +6,7 @@ Release History
 1.0.0b9
 +++++++
 * Add `az acr supply-chain workflow migrate` to migrate a continuous patching workflow to ACR Workflow Service (preview).
+* Pin the cssc image used by continuous patching tasks and dry runs to `mcr.microsoft.com/acr/cssc:44c112f` because the `latest` tag is no longer available.
 
 1.0.0b8
 ++++++++
