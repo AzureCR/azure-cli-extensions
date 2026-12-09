@@ -1,0 +1,234 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workflowFactoryName": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string"
+    },
+    "connectionName": {
+      "type": "string"
+    },
+    "triggerName": {
+      "type": "string"
+    },
+    "triggerState": {
+      "type": "string",
+      "allowedValues": ["Enabled", "Disabled"],
+      "defaultValue": "Disabled"
+    },
+    "workflowName": {
+      "type": "string"
+    },
+    "registryId": {
+      "type": "string"
+    },
+    "userAssignedIdentityId": {
+      "type": "string",
+      "defaultValue": ""
+    },
+    "schedule": {
+      "type": "string"
+    },
+    "tagConvention": {
+      "type": "string",
+      "allowedValues": ["incremental", "floating"]
+    },
+    "targets": {
+      "type": "array"
+    },
+    "excludedTags": {
+      "type": "array"
+    },
+    "maxTagsPerRepository": {
+      "type": "int",
+      "defaultValue": 100,
+      "minValue": 1,
+      "maxValue": 500
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {}
+    }
+  },
+  "variables": {
+    "workflowFactoryId": "[resourceId('Microsoft.ContainerRegistry/workflowFactories', parameters('workflowFactoryName'))]",
+    "connectionId": "[resourceId('Microsoft.ContainerRegistry/workflowFactories/connections', parameters('workflowFactoryName'), parameters('connectionName'))]",
+    "triggerId": "[resourceId('Microsoft.ContainerRegistry/workflowFactories/triggers', parameters('workflowFactoryName'), parameters('triggerName'))]",
+    "workflowId": "[resourceId('Microsoft.ContainerRegistry/workflowFactories/workflows', parameters('workflowFactoryName'), parameters('workflowName'))]",
+    "systemAssignedIdentity": {
+      "type": "SystemAssigned"
+    },
+    "userAssignedIdentity": {
+      "type": "UserAssigned",
+      "userAssignedIdentities": "[createObject(parameters('userAssignedIdentityId'), createObject())]"
+    },
+    "userAssignedAuthenticationIdentity": {
+      "type": "UserAssigned",
+      "userAssignedIdentity": "[parameters('userAssignedIdentityId')]"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ContainerRegistry/workflowFactories",
+      "apiVersion": "2026-10-01-preview",
+      "name": "[parameters('workflowFactoryName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]"
+    },
+    {
+      "type": "Microsoft.ContainerRegistry/workflowFactories/connections",
+      "apiVersion": "2026-10-01-preview",
+      "name": "[format('{0}/{1}', parameters('workflowFactoryName'), parameters('connectionName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ContainerRegistry/workflowFactories', parameters('workflowFactoryName'))]"
+      ],
+      "identity": "[if(empty(parameters('userAssignedIdentityId')), variables('systemAssignedIdentity'), variables('userAssignedIdentity'))]",
+      "properties": {
+        "targetType": "AzureContainerRegistry",
+        "targetResourceId": "[parameters('registryId')]",
+        "authentication": {
+          "type": "ManagedIdentity",
+          "identity": "[if(empty(parameters('userAssignedIdentityId')), variables('systemAssignedIdentity'), variables('userAssignedAuthenticationIdentity'))]"
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ContainerRegistry/workflowFactories/triggers",
+      "apiVersion": "2026-10-01-preview",
+      "name": "[format('{0}/{1}', parameters('workflowFactoryName'), parameters('triggerName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ContainerRegistry/workflowFactories', parameters('workflowFactoryName'))]"
+      ],
+      "properties": {
+        "triggerType": "Scheduled",
+        "state": "[parameters('triggerState')]",
+        "schedule": "[parameters('schedule')]"
+      }
+    },
+    {
+      "type": "Microsoft.ContainerRegistry/workflowFactories/workflows",
+      "apiVersion": "2026-10-01-preview",
+      "name": "[format('{0}/{1}', parameters('workflowFactoryName'), parameters('workflowName'))]",
+      "dependsOn": [
+        "[resourceId('Microsoft.ContainerRegistry/workflowFactories', parameters('workflowFactoryName'))]",
+        "[resourceId('Microsoft.ContainerRegistry/workflowFactories/connections', parameters('workflowFactoryName'), parameters('connectionName'))]",
+        "[resourceId('Microsoft.ContainerRegistry/workflowFactories/triggers', parameters('workflowFactoryName'), parameters('triggerName'))]"
+      ],
+      "properties": {
+        "state": "Enabled",
+        "definition": {
+          "version": "1.0",
+          "triggers": [
+            {
+              "triggerId": "[variables('triggerId')]",
+              "state": "Enabled"
+            }
+          ],
+          "connections": [
+            {
+              "name": "registry-connection",
+              "connectionId": "[variables('connectionId')]"
+            }
+          ],
+          "actions": {
+            "InitializeTargets": {
+              "type": "InitializeVariable",
+              "inputs": {
+                "variables": [
+                  {
+                    "name": "targets",
+                    "type": "Array",
+                    "value": "[parameters('targets')]"
+                  }
+                ]
+              }
+            },
+            "ForEachTarget": {
+              "type": "Foreach",
+              "foreach": "@variables('targets')",
+              "runAfter": {"InitializeTargets": ["Succeeded"]},
+              "actions": {
+                "ListTags": {
+                  "type": "ListTags",
+                  "version": "v1",
+                  "inputs": {
+                    "registry": {"connection": {"name": "registry-connection"}},
+                    "repository": "@item()['repository']",
+                    "includedTags": "@item()['tags']",
+                    "excludedTags": "[parameters('excludedTags')]",
+                    "maxResults": "[parameters('maxTagsPerRepository')]"
+                  }
+                },
+                "ForEachTag": {
+                  "type": "Foreach",
+                  "foreach": "@outputs('ListTags')",
+                  "runAfter": {"ListTags": ["Succeeded"]},
+                  "actions": {
+                    "ScanArtifact": {
+                      "type": "ScanArtifact",
+                      "version": "v1",
+                      "inputs": {
+                        "registry": {"connection": {"name": "registry-connection"}},
+                        "repository": "@items('ForEachTarget')['repository']",
+                        "tag": "@item()",
+                        "scanEngine": "trivy",
+                        "tagConvention": "[parameters('tagConvention')]",
+                        "resolveLatestPatch": true,
+                        "attachVulnerabilityReport": true
+                      }
+                    },
+                    "IfFixableOsVulnerabilities": {
+                      "type": "If",
+                      "expression": "@greater(outputs('ScanArtifact')['fixableVulnerabilities'], '0')",
+                      "runAfter": {"ScanArtifact": ["Succeeded"]},
+                      "actions": {
+                        "PatchArtifact": {
+                          "type": "PatchArtifact",
+                          "version": "v1",
+                          "inputs": {
+                            "registry": {"connection": {"name": "registry-connection"}},
+                            "repository": "@items('ForEachTarget')['repository']",
+                            "tag": "@item()",
+                            "patchEngine": "copa",
+                            "tagConvention": "[parameters('tagConvention')]",
+                            "patchAll": false,
+                            "attachVexReport": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "workflowFactoryId": {
+      "type": "string",
+      "value": "[variables('workflowFactoryId')]"
+    },
+    "connectionId": {
+      "type": "string",
+      "value": "[variables('connectionId')]"
+    },
+    "triggerId": {
+      "type": "string",
+      "value": "[variables('triggerId')]"
+    },
+    "workflowId": {
+      "type": "string",
+      "value": "[variables('workflowId')]"
+    },
+    "connectionPrincipalId": {
+      "type": "string",
+      "value": "[if(empty(parameters('userAssignedIdentityId')), coalesce(tryGet(reference(variables('connectionId'), '2026-10-01-preview', 'Full'), 'identity', 'principalId'), ''), '')]"
+    }
+  }
+}
