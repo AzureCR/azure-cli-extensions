@@ -8,6 +8,9 @@ Overview
 ========
 The `acrcssc` extension for Azure CLI provides continuous patching capabilities for Azure Container Registry (ACR). This extension helps automate the process of scanning and patching container images to ensure they are up-to-date with the latest security patches. Scans your configured list of images for vulnerabilities (CVEs) using Trivy and patch them using Copacetic.
 
+The scan, patch, and trigger Task templates explicitly use ``mcr.microsoft.com/acr/cssc:44c112f``.
+Creating or updating a workflow applies these templates; existing deployed Tasks do not change automatically.
+
 Preview Limitations
 ===================
 Continuous Patching is currently in preview. The following limitations apply:
