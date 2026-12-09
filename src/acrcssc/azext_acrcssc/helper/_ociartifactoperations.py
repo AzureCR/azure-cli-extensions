@@ -29,7 +29,8 @@ from ._constants import (
     CSSC_WORKFLOW_POLICY_REPOSITORY,
     ERROR_MESSAGE_INVALID_JSON_PARSE,
     ERROR_MESSAGE_INVALID_JSON_SCHEMA,
-    SUBSCRIPTION
+    SUBSCRIPTION,
+    WORKFLOW_MIGRATION_DEFAULT_TAG_CONVENTION
 )
 from ._utility import (
     convert_cron_to_schedule,
@@ -90,12 +91,19 @@ def get_oci_artifact_continuous_patch(cmd, registry):
         if not oci_artifacts:
             raise AzCLIError(f"Failed to pull OCI artifact from ACR: {oci_target_name}")
 
-        trigger_task = get_task(cmd, registry, CONTINUOUSPATCH_TASK_SCANREGISTRY_NAME)
         file_name = oci_artifacts[0]
+        trigger_task = get_task(cmd, registry, CONTINUOUSPATCH_TASK_SCANREGISTRY_NAME)
         logger.debug(f"OCI artifact file name: {file_name}, trigger task: {trigger_task}")
         config = ContinuousPatchConfig().from_file(file_name, trigger_task)
     except Exception as exception:
-        raise AzCLIError(f"Failed to get OCI artifact from ACR: {exception}")
+        if file_name:
+            try:
+                os.remove(file_name)
+            except FileNotFoundError:
+                pass
+            except OSError as cleanup_error:
+                logger.warning("Failed to remove the downloaded OCI policy file: %s", cleanup_error)
+        raise AzCLIError(f"Failed to get OCI artifact from ACR: {exception}") from exception
     finally:
         if oras_client:
             oras_client.logout(hostname=str.lower(registry.login_server))
@@ -189,6 +197,8 @@ class ContinuousPatchConfig:
         self.version = ""
         self.repositories = []
         self.schedule = None
+        self.tag_convention = WORKFLOW_MIGRATION_DEFAULT_TAG_CONVENTION
+        self.cron_schedule = None
 
     def from_file(self, file_path, trigger_task=None):
         with open(file_path, "r") as file:
@@ -210,6 +220,8 @@ class ContinuousPatchConfig:
             raise InvalidArgumentValueError(ERROR_MESSAGE_INVALID_JSON_PARSE) from e
 
         self.version = json_config.get("version", "")
+        self.tag_convention = json_config.get("tag-convention", WORKFLOW_MIGRATION_DEFAULT_TAG_CONVENTION)
+        self.cron_schedule = None
         repositories = json_config.get("repositories", [])
         for repo in repositories:
             enabled = repo.get("enabled", True)  # optional field, default to True
@@ -219,7 +231,9 @@ class ContinuousPatchConfig:
         if trigger_task:
             trigger = trigger_task.trigger
             if trigger and trigger.timer_triggers:
-                self.schedule = convert_cron_to_schedule(trigger.timer_triggers[0].schedule, just_days=True)
+                self.cron_schedule = trigger.timer_triggers[0].schedule
+                if self.cron_schedule is not None:
+                    self.schedule = convert_cron_to_schedule(self.cron_schedule, just_days=True)
 
         return self
 
