@@ -3,6 +3,10 @@
 Release History
 ===============
 
+1.0.0b9
+++++++++
+* Pin scan, patch, and trigger task images to ``mcr.microsoft.com/acr/cssc:44c112f``.
+
 1.0.0b8
 ++++++++
 * Restore task operations compatibility with current Azure CLI versions.
