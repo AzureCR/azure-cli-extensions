@@ -3,6 +3,10 @@
 Release History
 ===============
 
+1.0.0b9
++++++++
+* Add `az acr supply-chain workflow migrate` to migrate a continuous patching workflow to ACR Workflow Service (preview).
+
 1.0.0b8
 ++++++++
 * Restore task operations compatibility with current Azure CLI versions.
