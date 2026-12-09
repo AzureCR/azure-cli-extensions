@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 from ..._validators import (
-    _validate_schedule, validate_run_type, check_continuous_task_exists, validate_continuouspatch_config_v1
+    _validate_schedule, validate_run_type, check_continuous_task_exists, validate_continuouspatch_config_v1,
+    validate_subscription_id, validate_user_assigned_identity_id, validate_workflow_factory_name
 )
 
 from azure.cli.core.azclierror import AzCLIError, InvalidArgumentValueError
@@ -17,6 +18,40 @@ from unittest.mock import patch
 
 
 class AcrCsscCommandsTests(unittest.TestCase):
+
+    def test_validate_workflow_factory_name(self):
+        for name in ("Patch", "Patch-01", "a" * 50):
+            with self.subTest(name=name):
+                validate_workflow_factory_name(name)
+
+        for name in (None, "abc1", "a" * 51, "1patch", "patch-", "patch_name", "patch\n"):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(InvalidArgumentValueError, "--workflow-factory-name"):
+                    validate_workflow_factory_name(name)
+
+    def test_validate_subscription_id(self):
+        subscription = "aBcDeF01-1234-5678-9aBc-123456789AbC"
+        validate_subscription_id(None)
+        validate_subscription_id(subscription)
+
+        for sub in ("", "sandbox", subscription.replace("-", ""), "{" + subscription + "}"):
+            with self.subTest(sub=sub):
+                with self.assertRaisesRegex(InvalidArgumentValueError, "--workflow-factory-subscription"):
+                    validate_subscription_id(sub)
+
+    def test_validate_user_assigned_identity_id(self):
+        identity = ("/subscriptions/01234567-89ab-cdef-0123-456789abcdef/resourceGroups/identity-rg"
+                    "/providers/microsoft.managedidentity/userAssignedIdentities/patch-identity")
+        validate_user_assigned_identity_id(None)
+        validate_user_assigned_identity_id(identity)
+
+        for invalid in ("patch-identity", identity.replace("01234567", "not-guid"),
+                        identity.replace("microsoft.managedidentity", "Microsoft.ContainerRegistry"),
+                        identity.replace("userAssignedIdentities", "systemAssignedIdentities"),
+                        identity.rsplit("/", 1)[0] + "/", identity + "/child"):
+            with self.subTest(identity=invalid):
+                with self.assertRaisesRegex(InvalidArgumentValueError, "--identity"):
+                    validate_user_assigned_identity_id(invalid)
 
     def test_validate_schedule_valid(self):
         test_cases = [

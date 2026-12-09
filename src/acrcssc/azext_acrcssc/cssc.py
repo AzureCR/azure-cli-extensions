@@ -6,7 +6,8 @@
 # pylint: disable=logging-fstring-interpolation
 from azure.cli.core.util import user_confirmation
 from knack.log import get_logger
-from .helper._constants import CONTINUOUS_PATCHING_WORKFLOW_NAME
+from .helper._constants import CONTINUOUS_PATCHING_WORKFLOW_NAME, WORKFLOW_MIGRATION_DEFAULT_LOCATION
+from .helper._migrationoperations import migrate_continuous_patch_v1
 from .helper._taskoperations import (
     create_update_continuous_patch_v1,
     delete_continuous_patch_v1,
@@ -19,7 +20,10 @@ from ._validators import (
     validate_inputs,
     validate_task_type,
     validate_cssc_optional_inputs,
-    validate_continuous_patch_v1_image_limit
+    validate_continuous_patch_v1_image_limit,
+    validate_workflow_factory_name,
+    validate_subscription_id,
+    validate_user_assigned_identity_id
 )
 from azext_acrcssc._client_factory import cf_acr_registries
 
@@ -97,6 +101,31 @@ def update_acrcssc(cmd,
                                         dryrun,
                                         run_immediately,
                                         is_create=False)
+
+
+def migrate_acrcssc(cmd,
+                    resource_group_name,
+                    registry_name,
+                    workflow_type,
+                    workflow_factory_name,
+                    workflow_factory_resource_group=None,
+                    workflow_factory_subscription=None,
+                    location=WORKFLOW_MIGRATION_DEFAULT_LOCATION,
+                    identity=None,
+                    dryrun=False,
+                    yes=False):
+    """Migrate a continuous patch workflow to ACR Workflow Service."""
+    logger.debug("Entering migrate_acrcssc with parameters: %s %s %s",
+                 resource_group_name, registry_name, workflow_type)
+    validate_task_type(workflow_type)
+    validate_workflow_factory_name(workflow_factory_name)
+    validate_subscription_id(workflow_factory_subscription)
+    validate_user_assigned_identity_id(identity)
+
+    acr_client_registries = cf_acr_registries(cmd.cli_ctx, None)
+    registry = acr_client_registries.get(resource_group_name, registry_name)
+    return migrate_continuous_patch_v1(cmd, registry, workflow_factory_name, workflow_factory_resource_group,
+                                       workflow_factory_subscription, location, identity, dryrun, yes)
 
 
 def delete_acrcssc(cmd,

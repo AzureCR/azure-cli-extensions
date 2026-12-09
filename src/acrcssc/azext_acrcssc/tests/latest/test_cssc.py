@@ -6,7 +6,11 @@
 import unittest
 from unittest import mock
 from unittest.mock import MagicMock
-from azext_acrcssc.cssc import create_acrcssc, update_acrcssc, delete_acrcssc, show_acrcssc, cancel_runs, list_scan_status
+from azure.cli.core.azclierror import InvalidArgumentValueError
+from azext_acrcssc.cssc import (
+    create_acrcssc, update_acrcssc, delete_acrcssc, show_acrcssc, cancel_runs, list_scan_status, migrate_acrcssc
+)
+from azext_acrcssc.helper._constants import WORKFLOW_MIGRATION_DEFAULT_LOCATION
 
 class AcrcsscTest(unittest.TestCase):
     def __init__(self, method_name):
@@ -27,6 +31,40 @@ class AcrcsscTest(unittest.TestCase):
     def test_update_acrcssc(self, mock_perform_continuous_patch_operation):
         update_acrcssc(self.cmd, "mockrg", self.registry.name, "continuouspatchv1", "mockconfig", "1d", False, False)
         mock_perform_continuous_patch_operation.assert_called_once_with(self.cmd, "mockrg", self.registry.name, "mockconfig", "1d", False, False, is_create=False)
+
+    @mock.patch("azext_acrcssc.cssc.migrate_continuous_patch_v1")
+    @mock.patch("azext_acrcssc.cssc.cf_acr_registries")
+    def test_migrate_acrcssc(self, mock_cf_acr_registries, mock_migrate):
+        mock_client = mock_cf_acr_registries.return_value
+        mock_client.get.return_value = self.registry
+        args = (self.cmd, "mockrg", self.registry.name, "continuouspatchv1")
+        subscription = "01234567-89ab-cdef-0123-456789abcdef"
+        identity = (f"/subscriptions/{subscription}/resourceGroups/identity-rg"
+                    "/providers/Microsoft.ManagedIdentity/userAssignedIdentities/patch-identity")
+
+        result = migrate_acrcssc(*args, "patch-factory")
+        self.assertIs(result, mock_migrate.return_value)
+        mock_cf_acr_registries.assert_called_once_with(self.cmd.cli_ctx, None)
+        mock_client.get.assert_called_once_with("mockrg", self.registry.name)
+        mock_migrate.assert_called_once_with(self.cmd, self.registry, "patch-factory", None, None,
+                                             WORKFLOW_MIGRATION_DEFAULT_LOCATION, None, False, False)
+
+        mock_migrate.reset_mock()
+        migrate_acrcssc(*args, "patch-factory", workflow_factory_resource_group="factory-rg",
+                        workflow_factory_subscription=subscription, location="eastus", identity=identity,
+                        dryrun=True, yes=True)
+        mock_migrate.assert_called_once_with(self.cmd, self.registry, "patch-factory", "factory-rg", subscription,
+                                             "eastus", identity, True, True)
+
+        mock_migrate.reset_mock()
+        for kwargs in ({"workflow_factory_name": "invalid-"}, {"workflow_factory_subscription": "invalid"},
+                       {"identity": "invalid"}, {"workflow_type": "invalid"}):
+            with self.subTest(kwargs=kwargs):
+                params = {"workflow_type": "continuouspatchv1", "workflow_factory_name": "patch-factory"}
+                params.update(kwargs)
+                with self.assertRaises(InvalidArgumentValueError):
+                    migrate_acrcssc(*args[:3], **params)
+        mock_migrate.assert_not_called()
 
     @mock.patch("azext_acrcssc.cssc.delete_continuous_patch_v1")
     @mock.patch("azext_acrcssc.cssc.cf_acr_registries")

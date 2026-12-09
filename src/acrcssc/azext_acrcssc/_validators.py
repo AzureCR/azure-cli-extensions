@@ -17,7 +17,10 @@ from .helper._constants import (
     CONTINUOUSPATCH_CONFIG_SCHEMA_SIZE_LIMIT,
     CONTINUOUSPATCH_ALL_TASK_NAMES,
     ERROR_MESSAGE_INVALID_TIMESPAN_FORMAT,
-    SUBSCRIPTION)
+    SUBSCRIPTION,
+    WORKFLOW_RESOURCE_NAME_MIN_LENGTH,
+    WORKFLOW_RESOURCE_NAME_MAX_LENGTH,
+    WORKFLOW_RESOURCE_NAME_PATTERN)
 from .helper._constants import CSSCTaskTypes, ERROR_MESSAGE_INVALID_TASK
 from .helper._ociartifactoperations import _get_acr_token, ContinuousPatchConfig
 from azure.mgmt.core.tools import (parse_resource_id)
@@ -26,6 +29,35 @@ from ._client_factory import cf_acr_tasks
 from .helper._utility import get_task, convert_timespan_to_cron
 
 logger = get_logger(__name__)
+
+_GUID_PATTERN = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+_USER_ASSIGNED_IDENTITY_PATTERN = (
+    rf"/subscriptions/{_GUID_PATTERN}/resourceGroups/[^/\s?#]+"
+    r"/providers/Microsoft\.ManagedIdentity/userAssignedIdentities/[^/\s?#]+"
+)
+
+
+def validate_workflow_factory_name(name):
+    if (not name or not WORKFLOW_RESOURCE_NAME_MIN_LENGTH <= len(name) <= WORKFLOW_RESOURCE_NAME_MAX_LENGTH
+            or not re.fullmatch(WORKFLOW_RESOURCE_NAME_PATTERN, name)):
+        raise InvalidArgumentValueError(
+            f"--workflow-factory-name must be {WORKFLOW_RESOURCE_NAME_MIN_LENGTH} to "
+            f"{WORKFLOW_RESOURCE_NAME_MAX_LENGTH} characters long, start with a letter, contain only "
+            "letters, digits, and single hyphens, and not end with a hyphen."
+        )
+
+
+def validate_subscription_id(sub):
+    if sub is not None and not re.fullmatch(_GUID_PATTERN, sub):
+        raise InvalidArgumentValueError("--workflow-factory-subscription must be a subscription ID in GUID format.")
+
+
+def validate_user_assigned_identity_id(identity):
+    if identity is not None and not re.fullmatch(_USER_ASSIGNED_IDENTITY_PATTERN, identity, flags=re.IGNORECASE | re.ASCII):
+        raise InvalidArgumentValueError(
+            "--identity must be a user-assigned managed identity resource ID in the form "
+            "/subscriptions/<guid>/resourceGroups/<rg>/providers/Microsoft.ManagedIdentity/userAssignedIdentities/<name>."
+        )
 
 
 def validate_continuouspatch_config_v1(config_path):
