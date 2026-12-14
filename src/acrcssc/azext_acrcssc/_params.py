@@ -11,7 +11,7 @@ from azure.cli.core.commands.parameters import (
     get_three_state_flag, get_enum_type,
     resource_group_name_type
 )
-from .helper._constants import CONTINUOUSPATCH_SCHEDULE_MAX_DAYS
+from .helper._constants import CONTINUOUSPATCH_SCHEDULE_MAX_DAYS, WORKFLOW_MIGRATION_DEFAULT_LOCATION
 
 
 def load_arguments(self: AzCommandsLoader, _):
@@ -37,6 +37,15 @@ def load_arguments(self: AzCommandsLoader, _):
 
     with self.argument_context("acr supply-chain workflow list") as c:
         c.argument("status", arg_type=get_enum_type(WorkflowTaskState), options_list=["--run-status"], help="Status to filter the supply-chain workflow image status.")
+
+    with self.argument_context("acr supply-chain workflow migrate") as c:
+        c.argument("workflow_factory_name", help="Name of the workflow factory to create. Child resource names are derived from this name.", required=True)
+        c.argument("workflow_factory_resource_group", help="Resource group of the workflow factory. Defaults to the registry's resource group.")
+        c.argument("workflow_factory_subscription", help="Subscription ID (GUID) of the workflow factory. Defaults to the registry's subscription.")
+        c.argument("location", configured_default=None, local_context_attribute=None, help=f"Azure region where the workflow runs. The default ({WORKFLOW_MIGRATION_DEFAULT_LOCATION}) is temporary for testing only. This parameter will be required in the final release.")
+        c.argument("identity", help="Resource ID of an existing user-assigned managed identity for the registry connection. If omitted, the connection uses a system-assigned identity. The caller must have permission to assign the AcrPull and AcrPush roles on the registry.")
+        c.argument("dryrun", options_list=["--dry-run"], help="Show the migration plan and run ARM validation only, without deploying resources or disabling the preview task.", arg_type=get_three_state_flag())
+        c.argument("yes", options_list=["--yes", "-y"], help="Proceed without prompting for confirmation.")
 
     with self.argument_context("acr supply-chain workflow delete") as c:
         c.argument("yes", options_list=["--yes", "-y"], help="Proceed with the deletion without user confirmation")

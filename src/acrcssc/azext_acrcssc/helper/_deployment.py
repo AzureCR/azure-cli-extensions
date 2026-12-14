@@ -27,7 +27,8 @@ def validate_and_deploy_template(cmd_ctx,
                                  deployment_name: str,
                                  template_file_name: str,
                                  parameters: dict,
-                                 dryrun: Optional[bool] = False):
+                                 dryrun: Optional[bool] = False,
+                                 subscription_id: Optional[str] = None):
     logger.debug(f'Working with resource group {resource_group}, registry {registry} template {template_file_name}')
 
     deployment_path = os.path.dirname(
@@ -43,21 +44,21 @@ def validate_and_deploy_template(cmd_ctx,
         parameters=parameters,
         mode=DeploymentMode.incremental)
     try:
-        validate_template(cmd_ctx, resource_group, deployment_name, template)
+        validate_template(cmd_ctx, resource_group, deployment_name, template, subscription_id=subscription_id)
         if dryrun:
             logger.debug("Dry run, skipping deployment")
             return None
 
-        return deploy_template(cmd_ctx, resource_group, deployment_name, template)
+        return deploy_template(cmd_ctx, resource_group, deployment_name, template, subscription_id=subscription_id)
     except Exception as exception:
         raise AzCLIError(f'Failed to validate and deploy template: {exception}')
 
 
-def validate_template(cmd_ctx, resource_group, deployment_name, template):
+def validate_template(cmd_ctx, resource_group, deployment_name, template, subscription_id=None):
     # Validation is automatically re-attempted in live runs, but not in test
     # playback, causing them to fail. This explicitly re-attempts validation to
     # ensure the tests pass
-    api_clients = cf_resources(cmd_ctx)
+    api_clients = cf_resources(cmd_ctx, subscription_id=subscription_id)
     validation_res = None
     deployment = Deployment(
         properties=template
@@ -106,8 +107,8 @@ def validate_template(cmd_ctx, resource_group, deployment_name, template):
     logger.debug(f"Successfully validated resources for {resource_group}")
 
 
-def deploy_template(cmd_ctx, resource_group, deployment_name, template):
-    api_client = cf_resources(cmd_ctx)
+def deploy_template(cmd_ctx, resource_group, deployment_name, template, subscription_id=None):
+    api_client = cf_resources(cmd_ctx, subscription_id=subscription_id)
 
     deployment = Deployment(
         properties=template

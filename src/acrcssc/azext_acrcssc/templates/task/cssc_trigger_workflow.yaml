@@ -1,6 +1,7 @@
 version: v1.1.0
 alias:
   values:
+    cssc: mcr.microsoft.com/acr/cssc:44c112f
     ScanImageAndSchedulePatchTask: cssc-scan-image
     maxLimit: 100
 steps:

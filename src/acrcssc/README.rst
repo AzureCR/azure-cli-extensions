@@ -8,6 +8,9 @@ Overview
 ========
 The `acrcssc` extension for Azure CLI provides continuous patching capabilities for Azure Container Registry (ACR). This extension helps automate the process of scanning and patching container images to ensure they are up-to-date with the latest security patches. Scans your configured list of images for vulnerabilities (CVEs) using Trivy and patch them using Copacetic.
 
+The scan, patch, and trigger Task templates explicitly use ``mcr.microsoft.com/acr/cssc:44c112f``.
+Creating or updating a workflow applies these templates; existing deployed Tasks do not change automatically.
+
 Preview Limitations
 ===================
 Continuous Patching is currently in preview. The following limitations apply:
@@ -29,6 +32,7 @@ Commands
 ========
 - `az acr supply-chain workflow create`: Create a continuous patch task in the registry.
 - `az acr supply-chain workflow update`: Update an existing continuous patch task.
+- `az acr supply-chain workflow migrate`: Migrate an existing continuous patch workflow to ACR Workflow Service (preview).
 - `az acr supply-chain workflow delete`: Delete a continuous patch task.
 - `az acr supply-chain workflow list`: List all continuous patch tasks in the registry.
 - `az acr supply-chain workflow show`: Show details of a specific continuous patch task.
@@ -70,6 +74,31 @@ Usage
    ```sh
    az acr supply-chain workflow cancel-run --resource-group <resource-group> --registry <registry-name> --type continuouspatchv1
    ```
+
+1. **Migrate a Continuous Patch Workflow**::
+
+   az acr supply-chain workflow migrate --resource-group <resource-group> --registry <registry-name> --type continuouspatchv1 --workflow-factory-name my-workflow-factory
+
+Migrating to ACR Workflows (preview)
+====================================
+Migration reads the existing policy from ``csscpolicies/patchpolicy:v1`` and the
+schedule from ``cssc-trigger-workflow``. It lists the full target resource IDs and
+repositories to scan before asking for confirmation. Use ``--yes`` to skip the
+prompt or ``--dry-run`` to show the plan and run ARM validation without deploying
+resources or disabling the preview task.
+
+The new schedule is deployed disabled. After the ARM deployment succeeds and the new
+resources and role assignments are verified, the command disables the preview trigger
+task without deleting anything, then enables the new schedule, so the two schedules never
+run at the same time. If a step fails, the error explains which schedule is active and how
+to recover; rerunning the command is safe. To remove the preview
+workflow later, explicitly run ``az acr supply-chain workflow delete``. Migration
+assigns the AcrPull and AcrPush roles on the registry to the connection's managed
+identity, so the caller needs permission to assign roles on the registry.
+
+The workflow runs in the region specified by ``--location``. The default
+``eastus2euap`` is temporary for testing only; ``--location`` will be required in
+the final release.
 
 Configuration
 =============
